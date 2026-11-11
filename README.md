@@ -75,14 +75,47 @@ with KeyValueStore("wagashi.flock.json", protocol="ofi+tcp") as store:
     del store["alpha"]             # KeyError if the key is absent
 ```
 
-`KeyValueStore(group_file, serializer=pickle, protocol="ofi+tcp", hash_fn=stable_hash)`:
+`KeyValueStore(group_file, serializer=pickle, protocol="ofi+tcp",
+hash_fn=stable_hash, policy=Policy.DEFAULT, buffer_size=None)`:
 
 - `serializer` — any object with `dumps`/`loads` (`pickle` by default).
 - `hash_fn` — a deterministic hash of the string key (CRC32 by default; do not use
   Python's randomized `hash`).
+- `policy` — access behaviour (see below).
+- `buffer_size` — optional optimistic hint. When set, `get` reads straight into a buffer
+  of that size instead of first issuing an RPC to query the value length, and only falls
+  back to length + get if the value is larger than the hint.
 
 Only single-object `__getitem__`, `__setitem__`, and `__delitem__` are supported, plus
 `in` (`__contains__`). There is no iteration and no multi-get/set.
+
+### Policies
+
+`Policy` is an `IntFlag`; combine flags with `|`. Each flag maps to a Yokan mode applied
+internally on get or put (except `NO_ERASE`, which is enforced by the client).
+
+| `Policy` flag  | Effect                                                   | Yokan mode        |
+|----------------|----------------------------------------------------------|-------------------|
+| `DEFAULT`      | plain store (default)                                    | —                 |
+| `BLOCKING`     | `get` waits for a missing key to appear; `put` wakes waiters | `WAIT` / `NOTIFY` |
+| `CONSUME`      | `get` erases the pair after reading it                   | `CONSUME` on get  |
+| `NO_OVERWRITE` | `__setitem__` raises `KeyExistsError` if the key exists  | `NEW_ONLY` on put |
+| `NO_ERASE`     | `__delitem__` raises `ErasureNotAllowedError`            | client-side       |
+
+`CONSUME | NO_ERASE` is rejected (contradictory). Example:
+
+```python
+from mochi.wagashi import KeyValueStore, Policy
+
+with KeyValueStore(group_file, policy=Policy.NO_OVERWRITE | Policy.BLOCKING,
+                   buffer_size=4096) as store:
+    store["job:1"] = payload        # KeyExistsError if "job:1" already exists
+    result = store["result:1"]      # blocks until another client writes it
+```
+
+`BLOCKING` relies on Yokan's `WAIT`/`NOTIFY`: a reader blocks server-side until a writer
+puts the key under the same policy. The backend must support `WAIT` (the `map` backend
+does).
 
 ## Layout
 
@@ -93,6 +126,8 @@ mochi/wagashi/             joins the shared `mochi` namespace (mochi.yokan, moch
   client.py                KeyValueStore
   discovery.py             group file -> list of Yokan database locations
   hashing.py               stable_hash
+  policy.py                Policy flags and their mapping to Yokan modes
+  exceptions.py            KeyExistsError, ErasureNotAllowedError
 config/
   wagashi-map.json         Bedrock config, in-memory backend
   wagashi-leveldb.json     Bedrock config, persistent backend

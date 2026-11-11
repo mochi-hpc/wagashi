@@ -6,10 +6,19 @@ import pymargo
 import pymargo.core
 from mochi.bedrock.client import Client as BedrockClient
 from mochi.yokan.client import Client as YokanClient
-from mochi.yokan.exception import Exception as YokanException, YOKAN_ERR_KEY_NOT_FOUND
+from mochi.yokan.exception import (
+    Exception as YokanException,
+    YOKAN_ERR_KEY_NOT_FOUND,
+    YOKAN_ERR_KEY_EXISTS,
+    YOKAN_ERR_BUFFER_SIZE,
+)
+from mochi.yokan.mode import YOKAN_MODE_CONSUME
 
+from . import policy as _policy
 from .discovery import discover_databases
+from .exceptions import KeyExistsError, ErasureNotAllowedError
 from .hashing import stable_hash
+from .policy import Policy
 
 
 class KeyValueStore:
@@ -19,12 +28,26 @@ class KeyValueStore:
     each string key to one database with ``hash_fn(key) % number_of_databases``.
     Values are Python objects, serialized with ``serializer`` (``pickle`` by
     default). Only single-object put/get/erase are supported.
+
+    ``policy`` (a :class:`Policy` flag combination) changes the behaviour of
+    get/put/erase; see :mod:`mochi.wagashi.policy`.
+
+    ``buffer_size`` is an optional optimistic hint: when set, ``get`` reads
+    directly into a buffer of that size, avoiding a separate RPC to query the
+    value length, and only falls back to length + get if the value turns out to
+    be larger than the hint.
     """
 
     def __init__(self, group_file, serializer=pickle, protocol="ofi+tcp",
-                 hash_fn=stable_hash):
+                 hash_fn=stable_hash, policy=Policy.DEFAULT, buffer_size=None):
+        _policy.validate(policy)
         self._serializer = serializer
         self._hash_fn = hash_fn
+        self._policy = policy
+        self._get_mode = _policy.get_mode(policy)
+        self._put_mode = _policy.put_mode(policy)
+        self._allow_erase = not (policy & Policy.NO_ERASE)
+        self._buffer_size = buffer_size
         self._engine = pymargo.core.Engine(protocol, pymargo.client)
         self._owns_engine = True
 
@@ -54,20 +77,46 @@ class KeyValueStore:
 
     def __setitem__(self, key: str, value):
         database = self._database_for(key)
-        database.put(key=key.encode("utf-8"),
-                     value=self._serializer.dumps(value))
+        try:
+            database.put(key=key.encode("utf-8"),
+                         value=self._serializer.dumps(value),
+                         mode=self._put_mode)
+        except YokanException as error:
+            # Raised under Policy.NO_OVERWRITE (YOKAN_MODE_NEW_ONLY).
+            if error.code == YOKAN_ERR_KEY_EXISTS:
+                raise KeyExistsError(key) from None
+            raise
 
     def __getitem__(self, key: str):
         database = self._database_for(key)
         encoded = key.encode("utf-8")
+        mode = self._get_mode
+
+        # Optimistic read: skip the length RPC and read straight into a buffer
+        # of the hinted size. Not used under CONSUME, where a buffer-too-small
+        # read could erase the value before the length + get fallback.
+        if self._buffer_size is not None and not (mode & YOKAN_MODE_CONSUME):
+            buffer = bytearray(self._buffer_size)
+            try:
+                written = database.get(key=encoded, value=buffer, mode=mode)
+                return self._serializer.loads(bytes(buffer[:written]))
+            except YokanException as error:
+                if error.code == YOKAN_ERR_BUFFER_SIZE:
+                    pass  # value larger than the hint: fall back to length + get
+                elif error.code == YOKAN_ERR_KEY_NOT_FOUND:
+                    raise KeyError(key) from None
+                else:
+                    raise
+
         try:
             # Depending on the backend a missing key is reported either by a
-            # None length or by a KEY_NOT_FOUND exception.
-            size = database.length(key=encoded)
+            # None length or by a KEY_NOT_FOUND exception. Under Policy.BLOCKING
+            # (YOKAN_MODE_WAIT) length blocks until the key appears.
+            size = database.length(key=encoded, mode=mode)
             if size is None:
                 raise KeyError(key)
             buffer = bytearray(size)
-            written = database.get(key=encoded, value=buffer)
+            written = database.get(key=encoded, value=buffer, mode=mode)
         except YokanException as error:
             if error.code == YOKAN_ERR_KEY_NOT_FOUND:
                 raise KeyError(key) from None
@@ -75,6 +124,8 @@ class KeyValueStore:
         return self._serializer.loads(bytes(buffer[:written]))
 
     def __delitem__(self, key: str):
+        if not self._allow_erase:
+            raise ErasureNotAllowedError(key)
         database = self._database_for(key)
         encoded = key.encode("utf-8")
         if not database.exists(key=encoded):
