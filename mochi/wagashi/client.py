@@ -36,6 +36,14 @@ class KeyValueStore:
     directly into a buffer of that size, avoiding a separate RPC to query the
     value length, and only falls back to length + get if the value turns out to
     be larger than the hint.
+
+    .. note::
+
+        This class is not compatible with Python threads. It runs on Mochi's
+        Argobots-based cooperative event loop, and a blocking call made from a
+        Python (OS) thread does not yield to the Argobots scheduler, so the
+        engine stops making progress (e.g. a ``Policy.BLOCKING`` read never
+        wakes up). Use separate processes for concurrency instead.
     """
 
     def __init__(self, group_file, serializer=pickle, protocol="ofi+tcp",
