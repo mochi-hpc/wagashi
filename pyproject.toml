@@ -12,5 +12,8 @@ requires-python = ">=3.8"
 # Spack environment described in spack.yaml, not by PyPI, so they are not listed
 # as pip dependencies here.
 
+# mochi is a PEP 420 namespace shared with the other Mochi services
+# (mochi.yokan, mochi.flock, ...); wagashi joins it as mochi.wagashi.
 [tool.setuptools.packages.find]
-include = ["wagashi*"]
+include = ["mochi*"]
+namespaces = true

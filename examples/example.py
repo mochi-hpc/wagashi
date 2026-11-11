@@ -12,7 +12,7 @@ Then run this example against the group file:
 
 import sys
 
-from wagashi import KeyValueStore
+from mochi.wagashi import KeyValueStore
 
 
 def main(group_file, protocol):

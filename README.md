@@ -67,7 +67,7 @@ bedrock-query ofi+tcp -f wagashi.flock.json
 ## Use the client
 
 ```python
-from wagashi import KeyValueStore
+from mochi.wagashi import KeyValueStore
 
 with KeyValueStore("wagashi.flock.json", protocol="ofi+tcp") as store:
     store["alpha"] = {"x": 1}      # any picklable object
@@ -88,8 +88,8 @@ Only single-object `__getitem__`, `__setitem__`, and `__delitem__` are supported
 
 ```
 spack.yaml                 Spack environment (dependencies)
-pyproject.toml             the `wagashi` Python package
-wagashi/
+pyproject.toml             the `mochi.wagashi` Python package
+mochi/wagashi/             joins the shared `mochi` namespace (mochi.yokan, mochi.flock, ...)
   client.py                KeyValueStore
   discovery.py             group file -> list of Yokan database locations
   hashing.py               stable_hash
