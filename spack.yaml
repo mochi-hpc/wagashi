@@ -1,0 +1,21 @@
+# Spack environment for Wagashi, a distributed Yokan over Bedrock + Flock.
+#
+# Create and install with:
+#   source ~/spack/share/spack/setup-env.sh
+#   spack env create wagashi-env ./spack.yaml
+#   spack -e wagashi-env concretize -f
+#   spack -e wagashi-env install
+#
+# Then work inside it with: spack env activate wagashi-env
+spack:
+  specs:
+    - mochi-bedrock +python +mpi
+    - mochi-yokan +python +bedrock +leveldb
+    - mochi-flock +python +mpi +bedrock
+    - py-mochi-bedrock
+    - py-mochi-margo
+  repos:
+    - /home/ubuntu/mochi-spack-packages/spack_repo/mochi
+  concretizer:
+    unify: true
+  view: true

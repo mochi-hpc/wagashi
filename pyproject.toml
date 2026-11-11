@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "wagashi"
+version = "0.1.0"
+description = "A distributed Yokan key/value store over Mochi Bedrock and Flock"
+readme = "README.md"
+requires-python = ">=3.8"
+# The runtime bindings (pymargo, mochi.yokan, mochi.bedrock) are provided by the
+# Spack environment described in spack.yaml, not by PyPI, so they are not listed
+# as pip dependencies here.
+
+[tool.setuptools.packages.find]
+include = ["wagashi*"]

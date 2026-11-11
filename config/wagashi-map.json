@@ -1,0 +1,28 @@
+{
+    "libraries": [
+        "libyokan-bedrock-module.so",
+        "libflock-bedrock-module.so"
+    ],
+    "providers": [
+        {
+            "name": "wagashi_kv",
+            "type": "yokan",
+            "provider_id": 1,
+            "config": {
+                "database": {
+                    "type": "map"
+                }
+            }
+        },
+        {
+            "name": "wagashi_group",
+            "type": "flock",
+            "provider_id": 2,
+            "config": {
+                "bootstrap": ["mpi"],
+                "group": {"type": "static"},
+                "file": "wagashi.flock.json"
+            }
+        }
+    ]
+}

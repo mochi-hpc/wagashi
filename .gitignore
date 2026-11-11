@@ -1,0 +1,11 @@
+# Runtime artifacts
+wagashi.flock.json
+*.flock.json
+
+# Python
+__pycache__/
+*.egg-info/
+*.pyc
+
+# Editor swap files
+*.swp
