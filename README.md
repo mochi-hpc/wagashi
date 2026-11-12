@@ -85,7 +85,7 @@ This starts 4 daemons that form one MPI-bootstrapped Flock group and write
 | `--protocol <p>`      | Mercury protocol / address                  | `ofi+tcp`            |
 | `--db-type <t>`       | Yokan backend (`map`, `leveldb`, ...)       | `map`                |
 | `--base-path <d>`     | root path for persistent backends           | none                 |
-| `--num-providers <n>` | Yokan databases per process                 | `1`                  |
+| `--num-databases <n>` | Yokan databases per process                 | `1`                  |
 | `--rpc-streams <n>`   | execution streams for RPC handling          | `0`                  |
 | `--config <f>`        | Bedrock Jx9 config                          | `config/wagashi.jx9` |
 
@@ -96,7 +96,7 @@ Examples:
 mpirun -np 4 scripts/wagashi-start.sh --db-type leveldb --base-path /tmp/wagashi-db
 
 # two databases per process (8 shards over 4 daemons) and 2 RPC handler streams
-mpirun -np 4 scripts/wagashi-start.sh --num-providers 2 --rpc-streams 2
+mpirun -np 4 scripts/wagashi-start.sh --num-databases 2 --rpc-streams 2
 ```
 
 `--rpc-streams 0` (the default) means RPCs are handled by the main progress ES; raise it so

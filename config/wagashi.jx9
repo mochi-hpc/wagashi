@@ -10,7 +10,7 @@
  *   db_type        database backend, e.g. "map", "leveldb"        (default "map")
  *   base_path      root path for backends that need one; each database uses
  *                  "<base_path>/rank-<rank>-db-<i>"                (default: none)
- *   num_providers  number of Yokan providers per process           (default 1)
+ *   num_databases  number of Yokan databases per process           (default 1)
  *   rpc_streams    number of execution streams for RPC handling     (default 0,
  *                  i.e. RPCs are handled by the main/progress ES)
  *
@@ -19,13 +19,13 @@
 /* Default any parameter that was not supplied (an unset variable reads as NULL). */
 $db_type       = $db_type       ? $db_type       : 'map';
 $base_path     = $base_path     ? $base_path     : '';
-$num_providers = $num_providers ? $num_providers : 1;
+$num_databases = $num_databases ? $num_databases : 1;
 $rpc_streams   = $rpc_streams   ? $rpc_streams   : 0;
 
 $rank = $MPI_COMM_WORLD.rank;
 
 $providers = [];
-for ($i = 0; $i < $num_providers; $i++) {
+for ($i = 0; $i < $num_databases; $i++) {
     if ($base_path != '') {
         $database = {
             "type": $db_type,

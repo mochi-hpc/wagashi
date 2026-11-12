@@ -4,7 +4,7 @@
 # launcher of choice, for example:
 #
 #     mpirun -np 4 scripts/wagashi-start.sh --db-type leveldb --base-path /tmp/wagashi-db
-#     srun  -n 4   scripts/wagashi-start.sh --num-providers 2
+#     srun  -n 4   scripts/wagashi-start.sh --num-databases 2
 #
 # The daemons form one MPI-bootstrapped Flock group and write wagashi.flock.json
 # in the working directory. Run inside the spack environment (bedrock on PATH).
@@ -19,7 +19,7 @@ Options (all optional; unset ones use the Jx9 config defaults):
   --config <file>        Bedrock Jx9 config                      (default: <repo>/config/wagashi.jx9)
   --db-type <type>       Yokan backend, e.g. map, leveldb        (default: map)
   --base-path <dir>      root path for persistent backends       (default: none)
-  --num-providers <n>    Yokan databases per process             (default: 1)
+  --num-databases <n>    Yokan databases per process             (default: 1)
   --rpc-streams <n>      execution streams for RPC handling       (default: 0)
   -h, --help             show this help
 EOF
@@ -35,7 +35,7 @@ while [ $# -gt 0 ]; do
         --config)        config="$2"; shift 2 ;;
         --db-type)       ctx+=("db_type=\"$2\""); shift 2 ;;
         --base-path)     ctx+=("base_path=\"$2\""); mkdir -p "$2"; shift 2 ;;
-        --num-providers) ctx+=("num_providers=$2"); shift 2 ;;
+        --num-databases) ctx+=("num_databases=$2"); shift 2 ;;
         --rpc-streams)   ctx+=("rpc_streams=$2"); shift 2 ;;
         -h|--help)       usage; exit 0 ;;
         *)               echo "wagashi-start: unknown option: $1" >&2; usage >&2; exit 2 ;;
