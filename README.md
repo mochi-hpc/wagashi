@@ -77,9 +77,10 @@ This starts `N` daemons that form one MPI-bootstrapped Flock group and writes
 `wagashi.flock.json`. Two configurations are provided:
 
 - `config/wagashi-map.json` — in-memory `map` backend (no persistence).
-- `config/wagashi-leveldb.json` — persistent `leveldb` backend. The launch script gives
-  each daemon its own directory under `WAGASHI_DB_DIR` (default `/tmp/wagashi-db`) by
-  replacing the `@WAGASHI_PATH@` placeholder with `$WAGASHI_DB_DIR/rank-<rank>`.
+- `config/wagashi-leveldb.jx9` — persistent `leveldb` backend. This is a Jx9 script (run
+  with `bedrock -j`): each rank reads `$MPI_COMM_WORLD.rank` and the `WAGASHI_DB_DIR`
+  environment variable (default `/tmp/wagashi-db`) to build its own database path
+  `$WAGASHI_DB_DIR/rank-<rank>`. `launch.sh` adds `-j` automatically for a `.jx9` config.
 
 Cross-check what the group exposes with:
 
@@ -153,7 +154,7 @@ mochi/wagashi/             joins the shared `mochi` namespace (mochi.yokan, moch
   exceptions.py            KeyExistsError, ErasureNotAllowedError
 config/
   wagashi-map.json         Bedrock config, in-memory backend
-  wagashi-leveldb.json     Bedrock config, persistent backend
+  wagashi-leveldb.jx9      Bedrock config (Jx9), persistent backend with per-rank paths
 scripts/launch.sh          mpirun wrapper
 examples/example.py        put / get / delete round-trip
 ```

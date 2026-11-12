@@ -9,8 +9,8 @@
 #   PROTOCOL       Mercury protocol / address             (default: ofi+tcp)
 #   CONFIG         Bedrock configuration file             (default: config/wagashi-map.json)
 #   WAGASHI_DB_DIR root dir for persistent databases       (default: /tmp/wagashi-db)
-#                  (the @WAGASHI_PATH@ placeholder in a config becomes
-#                   $WAGASHI_DB_DIR/rank-<rank>, giving each daemon its own path)
+#                  (read via getenv() by the .jx9 config, which gives each rank
+#                   its own database path $WAGASHI_DB_DIR/rank-<rank>)
 #
 # Run inside the spack environment: spack env activate wagashi-env
 set -euo pipefail
@@ -19,15 +19,16 @@ N="${N:-4}"
 PROTOCOL="${PROTOCOL:-ofi+tcp}"
 CONFIG="${CONFIG:-config/wagashi-map.json}"
 WAGASHI_DB_DIR="${WAGASHI_DB_DIR:-/tmp/wagashi-db}"
-export PROTOCOL CONFIG WAGASHI_DB_DIR
+export WAGASHI_DB_DIR
 
 mkdir -p "$WAGASHI_DB_DIR"
 
-# Each rank renders its own copy of the config, substituting a unique database
-# path, then execs the Bedrock daemon. MPICH exposes the rank as $PMI_RANK.
-mpirun -np "$N" bash -c '
-  rank="${PMI_RANK:-0}"
-  cfg="$(mktemp)"
-  sed "s|@WAGASHI_PATH@|${WAGASHI_DB_DIR}/rank-${rank}|g" "$CONFIG" > "$cfg"
-  exec bedrock "$PROTOCOL" -c "$cfg"
-'
+# A .jx9 config is a Jx9 script interpreted per-rank by Bedrock (-j): it reads
+# $MPI_COMM_WORLD.rank and WAGASHI_DB_DIR to build a unique database path. A
+# .json config is used verbatim.
+jx9=()
+case "$CONFIG" in
+    *.jx9) jx9=(-j) ;;
+esac
+
+mpirun -np "$N" bedrock "$PROTOCOL" "${jx9[@]}" -c "$CONFIG"
