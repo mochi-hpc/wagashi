@@ -43,6 +43,29 @@ spack -e wagashi-env install
 spack env activate wagashi-env
 ```
 
+Wagashi itself is a pure-Python package in the shared `mochi` namespace; its runtime
+bindings come from the activated environment above. Put the repository root on the Python
+path so `mochi.wagashi` is importable alongside `mochi.yokan`, `mochi.flock`, etc.:
+
+```sh
+# from the repository root, in the activated environment
+export PYTHONPATH="$PWD:$PYTHONPATH"
+```
+
+Add that line to your shell profile (or a module file) to make it permanent. If the
+environment provides `pip`, an editable install works as well and avoids touching
+`PYTHONPATH`:
+
+```sh
+python -m pip install --no-deps -e .   # --no-deps: bindings come from spack, not PyPI
+```
+
+Verify it is importable:
+
+```sh
+python -c "from mochi.wagashi import KeyValueStore; print('ok')"
+```
+
 ## Launch a service
 
 ```sh
