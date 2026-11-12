@@ -102,7 +102,9 @@ mpirun -np 4 scripts/wagashi-start.sh --num-databases 2 --rpc-streams 2
 `--rpc-streams 0` (the default) means RPCs are handled by the main progress ES; raise it so
 blocking operations (e.g. the `BLOCKING` policy) do not stall RPC handling. `--base-path`
 is only needed for backends that store data on disk; each daemon derives a unique path from
-its MPI rank and provider index.
+its MPI rank and provider index. Disk-backed `--db-type` values (`leveldb`, `rocksdb`,
+`lmdb`, `berkeleydb`, `gdbm`, `tkrzw`, `unqlite`, `log`) require `--base-path`;
+`wagashi-start.sh` exits with an error if one is omitted.
 
 `wagashi-start.sh` simply translates its options into a Bedrock invocation
 (`bedrock <protocol> -j --jx9-context "<params>" -c config/wagashi.jx9`) and `exec`s it, so

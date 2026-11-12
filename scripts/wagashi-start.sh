@@ -22,31 +22,57 @@ Options (all optional; unset ones use the Jx9 config defaults):
   --num-databases <n>    Yokan databases per process             (default: 1)
   --rpc-streams <n>      execution streams for RPC handling       (default: 0)
   -h, --help             show this help
+
+Disk-backed --db-type values (leveldb, rocksdb, lmdb, berkeleydb, gdbm, tkrzw,
+unqlite, log) require --base-path.
 EOF
 }
 
+# Yokan backends that store data on disk and therefore need a path.
+DISK_BACKENDS=" berkeleydb gdbm leveldb lmdb log rocksdb tkrzw unqlite "
+
 protocol="ofi+tcp"
 config=""
-ctx=()   # Jx9 context assignments (name=value, value is JSON)
+db_type=""
+base_path=""
+num_databases=""
+rpc_streams=""
 
 while [ $# -gt 0 ]; do
     case "$1" in
         --protocol)      protocol="$2"; shift 2 ;;
         --config)        config="$2"; shift 2 ;;
-        --db-type)       ctx+=("db_type=\"$2\""); shift 2 ;;
-        --base-path)     ctx+=("base_path=\"$2\""); mkdir -p "$2"; shift 2 ;;
-        --num-databases) ctx+=("num_databases=$2"); shift 2 ;;
-        --rpc-streams)   ctx+=("rpc_streams=$2"); shift 2 ;;
+        --db-type)       db_type="$2"; shift 2 ;;
+        --base-path)     base_path="$2"; shift 2 ;;
+        --num-databases) num_databases="$2"; shift 2 ;;
+        --rpc-streams)   rpc_streams="$2"; shift 2 ;;
         -h|--help)       usage; exit 0 ;;
         *)               echo "wagashi-start: unknown option: $1" >&2; usage >&2; exit 2 ;;
     esac
 done
+
+# A disk-backed database needs a path; fail early with a clear message rather
+# than letting Bedrock abort later with "Invalid configuration".
+case "$DISK_BACKENDS" in
+    *" $db_type "*)
+        if [ -z "$base_path" ]; then
+            echo "wagashi-start: --db-type '$db_type' requires --base-path <dir>" >&2
+            exit 2
+        fi ;;
+esac
 
 # Default to the Jx9 config shipped alongside this script.
 if [ -z "$config" ]; then
     here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
     config="$here/../config/wagashi.jx9"
 fi
+
+# Assemble the Jx9 context from the options that were set.
+ctx=()
+if [ -n "$db_type" ];       then ctx+=("db_type=\"$db_type\""); fi
+if [ -n "$base_path" ];     then ctx+=("base_path=\"$base_path\""); mkdir -p "$base_path"; fi
+if [ -n "$num_databases" ]; then ctx+=("num_databases=$num_databases"); fi
+if [ -n "$rpc_streams" ];   then ctx+=("rpc_streams=$rpc_streams"); fi
 
 args=("$protocol" -j)
 if [ "${#ctx[@]}" -gt 0 ]; then
