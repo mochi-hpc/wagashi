@@ -3,7 +3,7 @@
 Launch a service first, for example:
 
     spack env activate wagashi-env
-    N=4 ./scripts/launch.sh &        # writes wagashi.flock.json
+    mpirun -np 4 scripts/wagashi-start.sh &   # writes wagashi.flock.json
 
 Then run this example against the group file:
 

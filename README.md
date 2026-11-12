@@ -68,43 +68,46 @@ python -c "from mochi.wagashi import KeyValueStore; print('ok')"
 
 ## Launch a service
 
+Launch one `scripts/wagashi-start.sh` per process with your machine's MPI launcher
+(substitute `mpirun` with `srun`, `mpiexec`, `aprun`, ... as appropriate):
+
 ```sh
 # in the activated environment, from the repo root
-N=4 ./scripts/launch.sh
+mpirun -np 4 scripts/wagashi-start.sh
 ```
 
-This starts `N` daemons that form one MPI-bootstrapped Flock group and writes
-`wagashi.flock.json`. With no parameters it is a plain in-memory `map` service.
+This starts 4 daemons that form one MPI-bootstrapped Flock group and write
+`wagashi.flock.json` in the working directory. With no options it is a plain in-memory
+`map` service. `wagashi-start.sh` accepts:
 
-All daemons share one generic Jx9 configuration, `config/wagashi.jx9`, whose parameters
-are set through environment variables understood by `scripts/launch.sh`:
-
-| variable        | meaning                                      | default   |
-|-----------------|----------------------------------------------|-----------|
-| `N`             | number of daemons (processes)                | `4`       |
-| `PROTOCOL`      | Mercury protocol / address                   | `ofi+tcp` |
-| `DB_TYPE`       | Yokan backend (`map`, `leveldb`, ...)        | `map`     |
-| `BASE_PATH`     | root path for persistent backends            | none      |
-| `NUM_PROVIDERS` | Yokan databases per process                  | `1`       |
-| `RPC_STREAMS`   | execution streams dedicated to RPC handling  | `0`       |
+| option                | meaning                                     | default              |
+|-----------------------|---------------------------------------------|----------------------|
+| `--protocol <p>`      | Mercury protocol / address                  | `ofi+tcp`            |
+| `--db-type <t>`       | Yokan backend (`map`, `leveldb`, ...)       | `map`                |
+| `--base-path <d>`     | root path for persistent backends           | none                 |
+| `--num-providers <n>` | Yokan databases per process                 | `1`                  |
+| `--rpc-streams <n>`   | execution streams for RPC handling          | `0`                  |
+| `--config <f>`        | Bedrock Jx9 config                          | `config/wagashi.jx9` |
 
 Examples:
 
 ```sh
-# persistent leveldb; each database lives at BASE_PATH/rank-<rank>-db-<i>
-N=4 DB_TYPE=leveldb BASE_PATH=/tmp/wagashi-db ./scripts/launch.sh
+# persistent leveldb; each database lives at <base-path>/rank-<rank>-db-<i>
+mpirun -np 4 scripts/wagashi-start.sh --db-type leveldb --base-path /tmp/wagashi-db
 
 # two databases per process (8 shards over 4 daemons) and 2 RPC handler streams
-N=4 NUM_PROVIDERS=2 RPC_STREAMS=2 ./scripts/launch.sh
+mpirun -np 4 scripts/wagashi-start.sh --num-providers 2 --rpc-streams 2
 ```
 
-`RPC_STREAMS=0` (the default) means RPCs are handled by the main progress ES; raise it so
-blocking operations (e.g. the `BLOCKING` policy) do not stall RPC handling. `BASE_PATH` is
-only needed for backends that store data on disk; each daemon derives a unique path from
+`--rpc-streams 0` (the default) means RPCs are handled by the main progress ES; raise it so
+blocking operations (e.g. the `BLOCKING` policy) do not stall RPC handling. `--base-path`
+is only needed for backends that store data on disk; each daemon derives a unique path from
 its MPI rank and provider index.
 
-Under the hood `launch.sh` runs `bedrock <protocol> -j --jx9-context "<params>" -c
-config/wagashi.jx9`, so you can invoke Bedrock directly with your own `--jx9-context`.
+`wagashi-start.sh` simply translates its options into a Bedrock invocation
+(`bedrock <protocol> -j --jx9-context "<params>" -c config/wagashi.jx9`) and `exec`s it, so
+each rank becomes a daemon. You can run that command yourself, or point `--config` at your
+own Jx9 file.
 
 Cross-check what the group exposes with:
 
@@ -178,6 +181,6 @@ mochi/wagashi/             joins the shared `mochi` namespace (mochi.yokan, moch
   exceptions.py            KeyExistsError, ErasureNotAllowedError
 config/
   wagashi.jx9              generic Bedrock config (Jx9): db type, path, #providers, #RPC streams
-scripts/launch.sh          mpirun wrapper
+scripts/wagashi-start.sh   per-process daemon launcher (run under mpirun/srun/...)
 examples/example.py        put / get / delete round-trip
 ```
