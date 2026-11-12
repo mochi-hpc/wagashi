@@ -1,0 +1,68 @@
+/*
+ * Generic Wagashi Bedrock configuration (Jx9 script).
+ *
+ * On each process it deploys one or more Yokan providers (each hosting a single
+ * database) plus a Flock provider that forms the MPI-bootstrapped static group.
+ * Parameters are passed on the command line:
+ *
+ *   bedrock <protocol> -j --jx9-context "name=value,..." -c config/wagashi.jx9
+ *
+ *   db_type        database backend, e.g. "map", "leveldb"        (default "map")
+ *   base_path      root path for backends that need one; each database uses
+ *                  "<base_path>/rank-<rank>-db-<i>"                (default: none)
+ *   num_providers  number of Yokan providers per process           (default 1)
+ *   rpc_streams    number of execution streams for RPC handling     (default 0,
+ *                  i.e. RPCs are handled by the main/progress ES)
+ *
+ * With no parameters this produces the plain in-memory "map" service.
+ */
+/* Default any parameter that was not supplied (an unset variable reads as NULL). */
+$db_type       = $db_type       ? $db_type       : 'map';
+$base_path     = $base_path     ? $base_path     : '';
+$num_providers = $num_providers ? $num_providers : 1;
+$rpc_streams   = $rpc_streams   ? $rpc_streams   : 0;
+
+$rank = $MPI_COMM_WORLD.rank;
+
+$providers = [];
+for ($i = 0; $i < $num_providers; $i++) {
+    if ($base_path != '') {
+        $database = {
+            "type": $db_type,
+            "config": {
+                "path": sprintf("%s/rank-%d-db-%d", $base_path, $rank, $i),
+                "create_if_missing": true
+            }
+        };
+    } else {
+        $database = { "type": $db_type };
+    }
+    array_push($providers, {
+        "name": sprintf("wagashi_kv_%d", $i),
+        "type": "yokan",
+        "provider_id": $i + 1,
+        "config": { "database": $database }
+    });
+}
+
+array_push($providers, {
+    "name": "wagashi_group",
+    "type": "flock",
+    "provider_id": $num_providers + 1,
+    "config": {
+        "bootstrap": ["mpi"],
+        "group": { "type": "static" },
+        "file": "wagashi.flock.json"
+    }
+});
+
+$config = {
+    "margo": { "rpc_thread_count": $rpc_streams },
+    "libraries": [
+        "libyokan-bedrock-module.so",
+        "libflock-bedrock-module.so"
+    ],
+    "providers": $providers
+};
+
+return $config;

@@ -70,17 +70,41 @@ python -c "from mochi.wagashi import KeyValueStore; print('ok')"
 
 ```sh
 # in the activated environment, from the repo root
-N=4 PROTOCOL=ofi+tcp CONFIG=config/wagashi-map.json ./scripts/launch.sh
+N=4 ./scripts/launch.sh
 ```
 
 This starts `N` daemons that form one MPI-bootstrapped Flock group and writes
-`wagashi.flock.json`. Two configurations are provided:
+`wagashi.flock.json`. With no parameters it is a plain in-memory `map` service.
 
-- `config/wagashi-map.json` — in-memory `map` backend (no persistence).
-- `config/wagashi-leveldb.jx9` — persistent `leveldb` backend. This is a Jx9 script (run
-  with `bedrock -j`): each rank reads `$MPI_COMM_WORLD.rank` and the `WAGASHI_DB_DIR`
-  environment variable (default `/tmp/wagashi-db`) to build its own database path
-  `$WAGASHI_DB_DIR/rank-<rank>`. `launch.sh` adds `-j` automatically for a `.jx9` config.
+All daemons share one generic Jx9 configuration, `config/wagashi.jx9`, whose parameters
+are set through environment variables understood by `scripts/launch.sh`:
+
+| variable        | meaning                                      | default   |
+|-----------------|----------------------------------------------|-----------|
+| `N`             | number of daemons (processes)                | `4`       |
+| `PROTOCOL`      | Mercury protocol / address                   | `ofi+tcp` |
+| `DB_TYPE`       | Yokan backend (`map`, `leveldb`, ...)        | `map`     |
+| `BASE_PATH`     | root path for persistent backends            | none      |
+| `NUM_PROVIDERS` | Yokan databases per process                  | `1`       |
+| `RPC_STREAMS`   | execution streams dedicated to RPC handling  | `0`       |
+
+Examples:
+
+```sh
+# persistent leveldb; each database lives at BASE_PATH/rank-<rank>-db-<i>
+N=4 DB_TYPE=leveldb BASE_PATH=/tmp/wagashi-db ./scripts/launch.sh
+
+# two databases per process (8 shards over 4 daemons) and 2 RPC handler streams
+N=4 NUM_PROVIDERS=2 RPC_STREAMS=2 ./scripts/launch.sh
+```
+
+`RPC_STREAMS=0` (the default) means RPCs are handled by the main progress ES; raise it so
+blocking operations (e.g. the `BLOCKING` policy) do not stall RPC handling. `BASE_PATH` is
+only needed for backends that store data on disk; each daemon derives a unique path from
+its MPI rank and provider index.
+
+Under the hood `launch.sh` runs `bedrock <protocol> -j --jx9-context "<params>" -c
+config/wagashi.jx9`, so you can invoke Bedrock directly with your own `--jx9-context`.
 
 Cross-check what the group exposes with:
 
@@ -153,8 +177,7 @@ mochi/wagashi/             joins the shared `mochi` namespace (mochi.yokan, moch
   policy.py                Policy flags and their mapping to Yokan modes
   exceptions.py            KeyExistsError, ErasureNotAllowedError
 config/
-  wagashi-map.json         Bedrock config, in-memory backend
-  wagashi-leveldb.jx9      Bedrock config (Jx9), persistent backend with per-rank paths
+  wagashi.jx9              generic Bedrock config (Jx9): db type, path, #providers, #RPC streams
 scripts/launch.sh          mpirun wrapper
 examples/example.py        put / get / delete round-trip
 ```
