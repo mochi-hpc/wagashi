@@ -40,7 +40,6 @@ for ($i = 0; $i < $num_providers; $i++) {
     array_push($providers, {
         "name": sprintf("wagashi_kv_%d", $i),
         "type": "yokan",
-        "provider_id": $i + 1,
         "config": { "database": $database }
     });
 }
@@ -48,7 +47,6 @@ for ($i = 0; $i < $num_providers; $i++) {
 array_push($providers, {
     "name": "wagashi_group",
     "type": "flock",
-    "provider_id": $num_providers + 1,
     "config": {
         "bootstrap": ["mpi"],
         "group": { "type": "static" },
