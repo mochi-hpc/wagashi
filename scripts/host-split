@@ -1,0 +1,81 @@
+#!/usr/bin/env python3
+
+"""
+HOST SPLIT
+
+Split the PBS node list into server and client host files.
+
+Reads the hosts named in the file given by $PBS_NODEFILE.  The
+first SERVER_COUNT unique hosts go to ./server.hosts and the
+remaining hosts go to ./client.hosts.
+
+Example:
+
+    scripts/host-split 4
+"""
+
+import os
+import sys
+
+
+def main():
+    args = parse_args()
+
+    nodefile = os.environ.get("PBS_NODEFILE")
+    if not nodefile: sys.exit("host-split: PBS_NODEFILE is not set")
+
+    hosts = read_hosts(nodefile)
+    check_args(args, hosts)
+
+    servers = hosts[:args.server_count]
+    clients = hosts[args.server_count:]
+
+    write_hosts("server.hosts", servers)
+    write_hosts("client.hosts", clients)
+
+    print(f"server.hosts: {len(servers)}")
+    print(f"client.hosts: {len(clients)}")
+
+
+def parse_args():
+    import argparse
+
+    description = ("Split $PBS_NODEFILE into server.hosts "
+                   "and client.hosts")
+    parser = argparse.ArgumentParser(description=description)
+    parser.add_argument("server_count", nargs="?", type=int,
+                        default=1,
+                        help="number of server hosts (default: 1)")
+    args = parser.parse_args()
+    return args
+
+
+def read_hosts(nodefile):
+    """Return unique host names from nodefile, in file order."""
+    hosts = []
+    seen = set()
+    with open(nodefile) as f:
+        for line in f:
+            host = line.strip()
+            if host and host not in seen:
+                seen.add(host)
+                hosts.append(host)
+    return hosts
+
+
+def check_args(args, hosts):
+    if args.server_count < 0:
+        sys.exit("host-split: server count must be >= 0")
+    if args.server_count > len(hosts):
+        sys.exit(f"host-split: server count {args.server_count} "
+                 f"exceeds {len(hosts)} hosts")
+
+
+def write_hosts(path, hosts):
+    with open(path, "w") as f:
+        for host in hosts:
+            f.write(host + "\n")
+
+
+if __name__ == "__main__":
+    main()
