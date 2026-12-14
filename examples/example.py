@@ -12,10 +12,30 @@ Then run this example against the group file:
 
 import sys
 
-from mochi.wagashi import KeyValueStore
+
+def main():
+    args = parse_args()
+    do_client(args.group_file, args.protocol)
 
 
-def main(group_file, protocol):
+def parse_args():
+    import argparse
+
+    description = "Run the Wagashi example"
+    parser = argparse.ArgumentParser(description=description)
+    parser.add_argument("-v", "--verbose", action="store_true",
+                        help="Be more verbose")
+    parser.add_argument("group_file", nargs='?',
+                        default="wagashi.flock.json")
+    parser.add_argument("protocol",   nargs='?',
+                        default="ofi+tcp")
+    args = parser.parse_args()
+    return args
+
+
+def do_client(group_file, protocol):
+    from mochi.wagashi import KeyValueStore
+
     with KeyValueStore(group_file, protocol=protocol) as store:
         print(f"Store spreads keys over {store.num_databases} Yokan databases")
 
@@ -50,6 +70,4 @@ def main(group_file, protocol):
 
 
 if __name__ == "__main__":
-    group_file = sys.argv[1] if len(sys.argv) > 1 else "wagashi.flock.json"
-    protocol = sys.argv[2] if len(sys.argv) > 2 else "ofi+tcp"
-    main(group_file, protocol)
+    main()
