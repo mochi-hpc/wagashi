@@ -117,6 +117,26 @@ Cross-check what the group exposes with:
 bedrock-query ofi+tcp -f wagashi.flock.json
 ```
 
+## Shut down the service
+
+Shut the whole deployment down with `scripts/wagashi-stop.sh`. It reads the group file and
+tells every daemon in it to stop. Unlike the launcher it is a single client call, so it is
+not run under MPI:
+
+```sh
+# in the activated environment, from the repo root
+scripts/wagashi-stop.sh
+```
+
+| option             | meaning                             | default                |
+|--------------------|-------------------------------------|------------------------|
+| `--protocol <p>`   | Mercury protocol / address          | `ofi+tcp`              |
+| `--flock-file <f>` | Flock group file listing the daemons | `wagashi.flock.json`  |
+
+It `exec`s `bedrock-shutdown <protocol> -f <flock-file>`; you can run that command yourself.
+The client can also shut the deployment down programmatically; see
+[`shutdown()`](#use-the-client) below.
+
 ## Use the client
 
 ```python
@@ -141,6 +161,17 @@ hash_fn=stable_hash, policy=Policy.DEFAULT, buffer_size=None)`:
 
 Only single-object `__getitem__`, `__setitem__`, and `__delitem__` are supported, plus
 `in` (`__contains__`). There is no iteration and no multi-get/set.
+
+`close()` finalizes the client's own engine (also done by the `with` block on exit) and
+leaves the daemons running. `shutdown()` instead stops the remote deployment: it sends a
+shutdown request to every daemon process backing the store and then closes the client.
+This is the programmatic equivalent of `scripts/wagashi-stop.sh`:
+
+```python
+store = KeyValueStore("wagashi.flock.json", protocol="ofi+tcp")
+# ... use the store ...
+store.shutdown()                   # stops the daemons; the store is unusable afterwards
+```
 
 ### Policies
 
@@ -184,5 +215,6 @@ mochi/wagashi/             joins the shared `mochi` namespace (mochi.yokan, moch
 config/
   wagashi.jx9              generic Bedrock config (Jx9): db type, path, #providers, #RPC streams
 scripts/wagashi-start.sh   per-process daemon launcher (run under mpirun/srun/...)
+scripts/wagashi-stop.sh    shuts the deployment down via bedrock-shutdown
 examples/example.py        put / get / delete round-trip
 ```

@@ -143,6 +143,25 @@ class KeyValueStore:
     def __contains__(self, key: str) -> bool:
         return self._database_for(key).exists(key=key.encode("utf-8"))
 
+    def shutdown(self):
+        """Shut down the remote Wagashi deployment, then close this client.
+
+        Sends a shutdown request to every daemon process backing the store. The
+        daemons must have been started with remote shutdown enabled, which the
+        Bedrock daemons launched by ``wagashi-start.sh`` are. After this call
+        the deployment is gone and the store is no longer usable.
+        """
+        # Several databases can live on one process (num_databases > 1), so
+        # send one shutdown per distinct process address, not per database.
+        seen = set()
+        for address in self._addresses:
+            key = str(address)
+            if key in seen:
+                continue
+            seen.add(key)
+            address.shutdown()
+        self.close()
+
     def close(self):
         """Finalize the owned Margo engine, closing all connections."""
         if self._owns_engine:
