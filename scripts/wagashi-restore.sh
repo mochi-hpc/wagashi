@@ -20,13 +20,21 @@ Usage: wagashi-restore.sh --backup-dir <dir> --local-dir <dir> [options]
 Options:
   --backup-dir <dir>     Snapshot directory on a persistent file system   (required)
   --local-dir <dir>      Node-local root for the restored databases        (required)
-  --protocol <proto>     Mercury protocol/address                          (default: ofi+tcp)
+  --protocol <proto>     Mercury protocol/address                          (default: inferred from the flock file)
   --flock-file <file>    Flock group file listing the daemons              (default: ./wagashi.flock.json)
   -h, --help             show this help
 EOF
 }
 
-protocol="ofi+tcp"
+# Print the Mercury protocol (the text before "://") of the first member address
+# in the given flock file. Prints nothing if no address is found.
+infer_protocol() {
+    local addr
+    addr=$(sed -nE '/"address"/{s/.*"address"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p;q}' "$1")
+    printf '%s' "${addr%%://*}"
+}
+
+protocol=""
 flock_file="wagashi.flock.json"
 backup_dir=""
 local_dir=""
@@ -50,6 +58,15 @@ fi
 if [ ! -f "$flock_file" ]; then
     echo "wagashi-restore: flock file not found: $flock_file" >&2
     exit 2
+fi
+
+# With no --protocol, use the protocol of the addresses in the flock file.
+if [ -z "$protocol" ]; then
+    protocol="$(infer_protocol "$flock_file")"
+    if [ -z "$protocol" ]; then
+        echo "wagashi-restore: could not infer protocol from $flock_file; pass --protocol" >&2
+        exit 2
+    fi
 fi
 
 # new_root is where each daemon copies its restored files. The {rank} and

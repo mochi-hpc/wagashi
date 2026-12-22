@@ -132,7 +132,7 @@ scripts/wagashi-stop.sh
 
 | option             | meaning                              | default                |
 |--------------------|--------------------------------------|------------------------|
-| `--protocol <p>`   | Mercury protocol / address           | `ofi+tcp`              |
+| `--protocol <p>`   | Mercury protocol / address           | inferred               |
 | `--flock-file <f>` | Flock group file listing the daemons | `wagashi.flock.json`   |
 
 It `exec`s `bedrock-shutdown <protocol> -f <flock-file>`; you can run that command yourself.
@@ -158,7 +158,7 @@ scripts/wagashi-snapshot.sh --backup-dir /pfs/run42
 | option             | meaning                                      | default               |
 |--------------------|----------------------------------------------|-----------------------|
 | `--backup-dir <d>` | destination directory (required)             | —                     |
-| `--protocol <p>`   | Mercury protocol / address                   | `ofi+tcp`             |
+| `--protocol <p>`   | Mercury protocol / address                   | inferred              |
 | `--flock-file <f>` | Flock group file listing the daemons         | `wagashi.flock.json`  |
 | `--remove-source`  | destroy each database after its copy         | off                   |
 
@@ -176,7 +176,7 @@ scripts/wagashi-restore.sh --backup-dir /pfs/run42 --local-dir /tmp/wagashi-db
 |--------------------|---------------------------------------------------|-----------------------|
 | `--backup-dir <d>` | snapshot directory (required)                     | —                     |
 | `--local-dir <d>`  | node-local root for the restored files (required) | —                     |
-| `--protocol <p>`   | Mercury protocol / address                        | `ofi+tcp`             |
+| `--protocol <p>`   | Mercury protocol / address                        | inferred              |
 | `--flock-file <f>` | Flock group file listing the daemons              | `wagashi.flock.json`  |
 
 The `shard-<rank>-<provider_id>` names use the Flock rank, which is the same on every job.

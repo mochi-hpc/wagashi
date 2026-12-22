@@ -18,14 +18,22 @@ Usage: wagashi-snapshot.sh --backup-dir <dir> [options]
 
 Options:
   --backup-dir <dir>     Destination directory on a persistent file system  (required)
-  --protocol <proto>     Mercury protocol/address                           (default: ofi+tcp)
+  --protocol <proto>     Mercury protocol/address                           (default: inferred from the flock file)
   --flock-file <file>    Flock group file listing the daemons               (default: ./wagashi.flock.json)
   --remove-source        Destroy each database after its copy
   -h, --help             show this help
 EOF
 }
 
-protocol="ofi+tcp"
+# Print the Mercury protocol (the text before "://") of the first member address
+# in the given flock file. Prints nothing if no address is found.
+infer_protocol() {
+    local addr
+    addr=$(sed -nE '/"address"/{s/.*"address"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p;q}' "$1")
+    printf '%s' "${addr%%://*}"
+}
+
+protocol=""
 flock_file="wagashi.flock.json"
 backup_dir=""
 extra=()
@@ -49,6 +57,15 @@ fi
 if [ ! -f "$flock_file" ]; then
     echo "wagashi-snapshot: flock file not found: $flock_file" >&2
     exit 2
+fi
+
+# With no --protocol, use the protocol of the addresses in the flock file.
+if [ -z "$protocol" ]; then
+    protocol="$(infer_protocol "$flock_file")"
+    if [ -z "$protocol" ]; then
+        echo "wagashi-snapshot: could not infer protocol from $flock_file; pass --protocol" >&2
+        exit 2
+    fi
 fi
 
 exec bedrock-snapshot "$protocol" -f "$flock_file" --type yokan \

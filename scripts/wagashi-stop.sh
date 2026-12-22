@@ -17,13 +17,21 @@ usage() {
 Usage: wagashi-stop.sh [options]
 
 Options:
-  --protocol <proto>     Mercury protocol/address                (default: ofi+tcp)
+  --protocol <proto>     Mercury protocol/address                (default: inferred from the flock file)
   --flock-file <file>    Flock group file listing the daemons    (default: ./wagashi.flock.json)
   -h, --help             show this help
 EOF
 }
 
-protocol="ofi+tcp"
+# Print the Mercury protocol (the text before "://") of the first member address
+# in the given flock file. Prints nothing if no address is found.
+infer_protocol() {
+    local addr
+    addr=$(sed -nE '/"address"/{s/.*"address"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/p;q}' "$1")
+    printf '%s' "${addr%%://*}"
+}
+
+protocol=""
 flock_file="wagashi.flock.json"
 
 while [ $# -gt 0 ]; do
@@ -38,6 +46,15 @@ done
 if [ ! -f "$flock_file" ]; then
     echo "wagashi-stop: flock file not found: $flock_file" >&2
     exit 2
+fi
+
+# With no --protocol, use the protocol of the addresses in the flock file.
+if [ -z "$protocol" ]; then
+    protocol="$(infer_protocol "$flock_file")"
+    if [ -z "$protocol" ]; then
+        echo "wagashi-stop: could not infer protocol from $flock_file; pass --protocol" >&2
+        exit 2
+    fi
 fi
 
 exec bedrock-shutdown "$protocol" -f "$flock_file"
