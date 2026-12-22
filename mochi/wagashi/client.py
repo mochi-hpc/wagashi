@@ -1,5 +1,7 @@
 """Client-side interface for the Wagashi distributed key/value store."""
 
+import glob
+import os
 import pickle
 
 import pymargo
@@ -19,6 +21,11 @@ from .discovery import discover_databases
 from .exceptions import KeyExistsError, ErasureNotAllowedError
 from .hashing import stable_hash
 from .policy import Policy
+
+# One snapshot sub-directory per database. The Bedrock snapshot/restore API
+# expands the {rank} and {provider_id} tokens for each provider. The tokens are
+# the stable identity of a shard, so the directory names agree across a restart.
+_SHARD_TEMPLATE = "shard-{rank}-{provider_id}"
 
 
 class KeyValueStore:
@@ -62,18 +69,22 @@ class KeyValueStore:
         bedrock_client = BedrockClient(self._engine)
         self._yokan_client = YokanClient(engine=self._engine)
 
-        locations = discover_databases(bedrock_client, group_file)
-        if not locations:
+        # Keep the group handle: snapshot() and restore() select the Yokan
+        # providers from it again.
+        self._group = bedrock_client.make_service_group_handle_from_flock(
+            group_file)
+        providers = discover_databases(self._group)
+        if not providers:
             raise RuntimeError(
                 f"No Yokan databases discovered from group file {group_file!r}")
 
         # Keep the Address objects alive for as long as the database handles.
-        self._addresses = [self._engine.lookup(location.address)
-                           for location in locations]
+        self._addresses = [self._engine.lookup(provider.address)
+                           for provider in providers]
         self._databases = [
             self._yokan_client.make_database_handle(
-                address=address, provider_id=location.provider_id)
-            for address, location in zip(self._addresses, locations)]
+                address=address, provider_id=provider.provider_id)
+            for address, provider in zip(self._addresses, providers)]
 
     @property
     def num_databases(self) -> int:
@@ -142,6 +153,50 @@ class KeyValueStore:
 
     def __contains__(self, key: str) -> bool:
         return self._database_for(key).exists(key=key.encode("utf-8"))
+
+    def snapshot(self, backup_dir, remove_source=False):
+        """Copy every database to ``backup_dir`` on a persistent file system.
+
+        Each daemon writes its databases to node-local storage. At the end of a
+        job that storage is lost, so this method copies the databases to a shared
+        file system (for example the machine's parallel file system). Call it
+        before you shut the deployment down.
+
+        The method writes one sub-directory per database, named
+        ``shard-<rank>-<provider_id>``, under ``backup_dir``. The daemons do the
+        copies, and the Bedrock group runs them at the same time. Restore the data
+        later with :meth:`restore`.
+
+        If ``remove_source`` is false (the default) the databases stay live and
+        the store stays usable. If ``remove_source`` is true each database is
+        destroyed after its copy, so the store is no longer usable.
+        """
+        dest = os.path.join(backup_dir, _SHARD_TEMPLATE)
+        self._group.select(type="yokan").snapshot(
+            dest, remove_source=remove_source)
+
+    def restore(self, backup_dir, local_dir):
+        """Restore every database from ``backup_dir`` into node-local storage.
+
+        Call this on a new, empty deployment, before you use the store. The new
+        deployment must have the same number of databases as the snapshot. The
+        method copies each snapshot from ``backup_dir`` to ``local_dir`` on the
+        daemon's node and attaches it, so the store holds the data again.
+
+        ``backup_dir`` is the directory that :meth:`snapshot` wrote. ``local_dir``
+        is the node-local root for the restored files; each database uses
+        ``<local_dir>/shard-<rank>-<provider_id>``.
+        """
+        shards = glob.glob(os.path.join(backup_dir, "shard-*"))
+        if len(shards) != self.num_databases:
+            raise RuntimeError(
+                f"snapshot in {backup_dir!r} has {len(shards)} databases, but "
+                f"this deployment has {self.num_databases}; the key-to-database "
+                f"mapping would not line up")
+        src = os.path.join(backup_dir, _SHARD_TEMPLATE)
+        new_root = os.path.join(local_dir, _SHARD_TEMPLATE)
+        self._group.select(type="yokan").restore(
+            src, config={"new_root": new_root})
 
     def shutdown(self):
         """Shut down the remote Wagashi deployment, then close this client.

@@ -12,7 +12,6 @@ spack:
     - mochi-bedrock +python +mpi
     - mochi-yokan +python +bedrock +leveldb
     - mochi-flock +python +mpi +bedrock
-    - py-mochi-bedrock
     - py-mochi-margo
   repos:
     - /home/ubuntu/mochi-spack-packages/spack_repo/mochi

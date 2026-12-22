@@ -1,38 +1,27 @@
 """Discovery of Yokan databases from a Flock group file.
 
 Wagashi uses the Bedrock client to build a service group handle from the Flock
-group file written by the daemons. It then reads each process's configuration and
-collects every Yokan provider. Each Yokan provider hosts one local database, so a
-database is identified by the pair (process address, Yokan provider id).
+group file written by the daemons. It then selects every Yokan provider in the
+group. Each Yokan provider hosts one local database, so a database is one
+provider.
+
+The databases are sorted by ``(rank, provider_id)``. The Flock rank is stable: it
+is the same on every job. The process address is not stable, because the daemons
+get new ports each time they start. A stable order keeps the key-to-database
+mapping (``hash(key) % number_of_databases``) the same across a restart. Snapshot
+and restore need that stability, or a key would route to a different database than
+the one that holds its data.
 """
 
-from dataclasses import dataclass
 
+def discover_databases(group_handle):
+    """Return the group's Yokan providers, sorted by ``(rank, provider_id)``.
 
-@dataclass(frozen=True)
-class DatabaseLocation:
-    """Location of a single Yokan database: a process address and provider id."""
-
-    address: str
-    provider_id: int
-
-
-def discover_databases(bedrock_client, group_file: str):
-    """Return the sorted list of Yokan database locations in the service group.
-
-    The list is sorted by (address, provider_id) so every client that reads the
-    same group computes the same order, which is required for the modulo routing
-    to agree across clients.
+    ``group_handle`` is a Bedrock ``ServiceGroupHandle``. Each returned item is a
+    ``ProviderInfo`` with ``rank``, ``provider_id``, ``address``, ``name``,
+    ``type`` and ``tags``.
     """
-    group = bedrock_client.make_service_group_handle_from_flock(group_file)
-    locations = []
-    for index in range(len(group)):
-        process = group[index]
-        config = process.config
-        for provider in config.get("providers", []):
-            if provider.get("type") == "yokan":
-                locations.append(DatabaseLocation(
-                    address=process.address,
-                    provider_id=int(provider["provider_id"])))
-    locations.sort(key=lambda location: (location.address, location.provider_id))
-    return locations
+    collection = group_handle.select(type="yokan")
+    providers = [collection[i] for i in range(len(collection))]
+    providers.sort(key=lambda p: (p.rank, p.provider_id))
+    return providers

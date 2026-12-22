@@ -28,8 +28,10 @@ hashing. (*Wagashi* is the family of Japanese sweets that includes *yokan*.)
 - **Flock** forms a static group, bootstrapped by MPI, and writes a group file that the
   client reads.
 - The **client** discovers the databases with the Bedrock client
-  (`make_service_group_handle_from_flock`), reads each process configuration to find its
-  Yokan provider, and sends each key to `stable_hash(key) % number_of_databases`.
+  (`make_service_group_handle_from_flock`), selects the Yokan providers, orders them by
+  their stable Flock rank, and sends each key to `stable_hash(key) % number_of_databases`.
+  The rank order is the same on every job, so a key maps to the same database across a
+  restart. Snapshot and restore rely on this.
 
 ## Install
 
@@ -128,14 +130,60 @@ not run under MPI:
 scripts/wagashi-stop.sh
 ```
 
-| option             | meaning                             | default                |
-|--------------------|-------------------------------------|------------------------|
-| `--protocol <p>`   | Mercury protocol / address          | `ofi+tcp`              |
-| `--flock-file <f>` | Flock group file listing the daemons | `wagashi.flock.json`  |
+| option             | meaning                              | default                |
+|--------------------|--------------------------------------|------------------------|
+| `--protocol <p>`   | Mercury protocol / address           | `ofi+tcp`              |
+| `--flock-file <f>` | Flock group file listing the daemons | `wagashi.flock.json`   |
 
 It `exec`s `bedrock-shutdown <protocol> -f <flock-file>`; you can run that command yourself.
 The client can also shut the deployment down programmatically; see
 [`shutdown()`](#use-the-client) below.
+
+## Snapshot and restore
+
+Each daemon keeps its databases on node-local storage, for example a local SSD or `/tmp`.
+That storage is lost when the job ends. To keep the data, copy it to a persistent file
+system (for example the machine's parallel file system) before you stop the deployment.
+Restore it into node-local storage at the start of the next job.
+
+Snapshot the running deployment with `scripts/wagashi-snapshot.sh`. It tells every daemon
+to copy its databases to the backup directory. Each database goes into its own
+sub-directory, named `shard-<rank>-<provider_id>`:
+
+```sh
+# in the activated environment, from the repo root
+scripts/wagashi-snapshot.sh --backup-dir /pfs/run42
+```
+
+| option             | meaning                                      | default               |
+|--------------------|----------------------------------------------|-----------------------|
+| `--backup-dir <d>` | destination directory (required)             | —                     |
+| `--protocol <p>`   | Mercury protocol / address                   | `ofi+tcp`             |
+| `--flock-file <f>` | Flock group file listing the daemons         | `wagashi.flock.json`  |
+| `--remove-source`  | destroy each database after its copy         | off                   |
+
+To restore, first start a new, empty deployment that has the same number of databases as
+the snapshot. Then run `scripts/wagashi-restore.sh`. It tells every daemon to copy its
+databases from the backup directory to node-local storage under `--local-dir` and attach
+them:
+
+```sh
+mpirun -np 4 scripts/wagashi-start.sh --db-type leveldb --base-path /tmp/wagashi-db
+scripts/wagashi-restore.sh --backup-dir /pfs/run42 --local-dir /tmp/wagashi-db
+```
+
+| option             | meaning                                           | default               |
+|--------------------|---------------------------------------------------|-----------------------|
+| `--backup-dir <d>` | snapshot directory (required)                     | —                     |
+| `--local-dir <d>`  | node-local root for the restored files (required) | —                     |
+| `--protocol <p>`   | Mercury protocol / address                        | `ofi+tcp`             |
+| `--flock-file <f>` | Flock group file listing the daemons              | `wagashi.flock.json`  |
+
+The `shard-<rank>-<provider_id>` names use the Flock rank, which is the same on every job.
+So each database keeps its place in the key-to-database mapping across a restart, and every
+key finds its data again. The scripts `exec` `bedrock-snapshot` and `bedrock-restore`; you
+can run those commands yourself. The client can also snapshot and restore programmatically;
+see [`snapshot()` and `restore()`](#use-the-client) below.
 
 ## Use the client
 
@@ -171,6 +219,25 @@ This is the programmatic equivalent of `scripts/wagashi-stop.sh`:
 store = KeyValueStore("wagashi.flock.json", protocol="ofi+tcp")
 # ... use the store ...
 store.shutdown()                   # stops the daemons; the store is unusable afterwards
+```
+
+`snapshot()` and `restore()` are the programmatic equivalents of the snapshot and restore
+scripts. `snapshot()` copies every database to a backup directory on a persistent file
+system; by default the store stays usable afterwards (pass `remove_source=True` to destroy
+each database after its copy). `restore()` runs on a new, empty deployment and copies the
+databases back into node-local storage. It checks that the deployment has the same number
+of databases as the snapshot, and raises an error if not:
+
+```python
+# end of a job: keep the data, then stop the service
+store = KeyValueStore("wagashi.flock.json")
+store.snapshot("/pfs/run42")              # one sub-directory per database
+store.shutdown()
+
+# start of the next job, against a fresh, empty deployment
+store = KeyValueStore("wagashi.flock.json")
+store.restore("/pfs/run42", "/tmp/wagashi-db")
+value = store["alpha"]                    # the data is back
 ```
 
 ### Policies
@@ -214,7 +281,9 @@ mochi/wagashi/             joins the shared `mochi` namespace (mochi.yokan, moch
   exceptions.py            KeyExistsError, ErasureNotAllowedError
 config/
   wagashi.jx9              generic Bedrock config (Jx9): db type, path, #providers, #RPC streams
-scripts/wagashi-start.sh   per-process daemon launcher (run under mpirun/srun/...)
-scripts/wagashi-stop.sh    shuts the deployment down via bedrock-shutdown
-examples/example.py        put / get / delete round-trip
+scripts/wagashi-start.sh     per-process daemon launcher (run under mpirun/srun/...)
+scripts/wagashi-stop.sh      shuts the deployment down via bedrock-shutdown
+scripts/wagashi-snapshot.sh  copies the databases to a persistent FS via bedrock-snapshot
+scripts/wagashi-restore.sh   restores the databases into node-local storage via bedrock-restore
+examples/example.py          put / get / delete round-trip
 ```
