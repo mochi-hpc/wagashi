@@ -11,6 +11,11 @@ spack:
   # mpich oversubscribes without extra flags, so mpirun -np 4 works on a
   # 2-core runner (OpenMPI would refuse without --oversubscribe).
   - mpich
+  # Build Mercury without boostsys (no Boost dependency) and without checksum
+  # (no mchecksum dependency), and libfabric with the tcp and rxm providers so
+  # Mercury's ofi+tcp transport has rxm available. This matches the
+  # Mercury/libfabric recipe used by the other Mochi repos.
+  - mercury ~boostsys ~checksum ^libfabric fabrics=tcp,rxm
   - mochi-bedrock +python +mpi
   - mochi-yokan +python +bedrock +leveldb
   - mochi-flock +python +mpi +bedrock
@@ -32,6 +37,18 @@ spack:
     # requirement in the top-level spack.yaml.
     mochi-bedrock:
       require: "@0.17.0:"
+    # Without these floors, reuse plus the build cache assembles a stale,
+    # mismatched stack: Margo 0.19.1 (no margo_bulk_transfer_timed, so Yokan
+    # fails to build), module-api 0.2.0 and fmt 11.2.0 (Bedrock's Exception.hpp
+    # fails to compile). These floors match the known-good local environment.
+    mochi-margo:
+      require: "@0.24.2:"
+    mochi-thallium:
+      require: "@0.16.0:"
+    mochi-bedrock-module-api:
+      require: "@0.2.1:"
+    fmt:
+      require: "@12:"
   config:
     install_tree:
       padded_length: 128

@@ -38,7 +38,9 @@ jobs:
 
     - name: Install spack environment
       run: |
-        spack -e tests install
+        # --fail-fast stops at the first package that fails to build, instead of
+        # carrying on and reporting success for the rest.
+        spack -e tests install --fail-fast
 
     - name: Show spack-installed packages for debugging
       run: |
