@@ -1,0 +1,49 @@
+name: Tests
+
+on:
+  workflow_dispatch: {}
+  push:
+    branches:
+    - main
+  pull_request:
+    branches:
+    - main
+
+jobs:
+  test:
+    runs-on: ubuntu-22.04
+    permissions:
+      packages: write
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Setup spack
+      uses: spack/setup-spack@v3
+      with:
+        spack_ref: develop
+
+    - name: Set install root for Spack
+      run: |
+        spack -e tests config add config:install_tree:root:/opt/spack
+        spack -e tests config add view:/opt/view
+
+    - name: Add mochi-spack-packages
+      run: |
+        git clone https://github.com/mochi-hpc/mochi-spack-packages
+        spack -e tests repo add mochi-spack-packages/spack_repo/mochi
+
+    - name: Install spack environment
+      run: |
+        spack -e tests install
+
+    - name: Show spack-installed packages for debugging
+      run: |
+        spack -e tests find -dlv
+
+    - name: Run the end-to-end test
+      run: |
+        eval `spack env activate --sh tests`
+        # mochi.wagashi lives at the repository root; put it on the path.
+        export PYTHONPATH="$PWD:${PYTHONPATH:-}"
+        tests/roundtrip.sh

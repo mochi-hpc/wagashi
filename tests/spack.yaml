@@ -1,0 +1,37 @@
+# Spack environment used by GitHub Actions to test Wagashi.
+#
+# Wagashi is pure Python, so there is nothing to compile here: the environment
+# only provides the Mochi runtime that the package imports and the daemons it
+# launches (bedrock, bedrock-shutdown, bedrock-snapshot, bedrock-restore on
+# PATH; mochi.wagashi imports pymargo, mochi.bedrock and mochi.yokan). The
+# config and prefix settings mirror the other Mochi repositories' CI so the
+# build cache and the GitHub cache action work the same way.
+spack:
+  specs:
+  # mpich oversubscribes without extra flags, so mpirun -np 4 works on a
+  # 2-core runner (OpenMPI would refuse without --oversubscribe).
+  - mpich
+  - mochi-bedrock +python +mpi
+  - mochi-yokan +python +bedrock +leveldb
+  - mochi-flock +python +mpi +bedrock
+  - py-mochi-margo
+  concretizer:
+    unify: true
+    reuse: true
+  modules:
+    prefix_inspections:
+      lib: [LD_LIBRARY_PATH]
+      lib64: [LD_LIBRARY_PATH]
+  mirrors:
+    mochi-buildcache:
+      url: oci://ghcr.io/mochi-hpc/mochi-spack-buildcache
+      signed: false
+  packages:
+    # Snapshot/restore of providers needs the selector API and the
+    # bedrock-snapshot / bedrock-restore programs. Keep this in step with the
+    # requirement in the top-level spack.yaml.
+    mochi-bedrock:
+      require: "@0.17.0:"
+  config:
+    install_tree:
+      padded_length: 128

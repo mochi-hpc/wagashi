@@ -286,4 +286,8 @@ scripts/wagashi-stop.sh      shuts the deployment down via bedrock-shutdown
 scripts/wagashi-snapshot.sh  copies the databases to a persistent FS via bedrock-snapshot
 scripts/wagashi-restore.sh   restores the databases into node-local storage via bedrock-restore
 examples/example.py          put / get / delete round-trip
+tests/spack.yaml             Mochi runtime for the GitHub Actions test environment
+tests/roundtrip.sh           end-to-end test: deploy, snapshot, restart, restore, verify
+tests/kv_io.py               client steps of the test (basic / write / verify)
+.github/workflows/test.yml   runs tests/roundtrip.sh on every push and PR to main
 ```
