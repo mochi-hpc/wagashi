@@ -13,7 +13,10 @@ jobs:
   test:
     runs-on: ubuntu-22.04
     permissions:
-      packages: write
+      # Only checkout needs a token. An explicit block sets every unlisted
+      # scope to none, so contents:read must be stated or checkout of a private
+      # repository fails with "Repository not found".
+      contents: read
     steps:
     - name: Checkout code
       uses: actions/checkout@v4
